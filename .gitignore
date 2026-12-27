@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+dist/
+apps/reader/dist/
+.DS_Store
+*.log
+.mybooks-local/
+src-tauri/target/

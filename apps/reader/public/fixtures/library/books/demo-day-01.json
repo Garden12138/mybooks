@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-day-01",
+  "revision": 1,
+  "kind": "issue",
+  "workId": "demo-daily",
+  "workTitle": "认知拓展",
+  "title": "合上书，还记得什么？",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-26",
+  "format": "html",
+  "presentation": "newspaper",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "1a08c6a21b80ada686352fce31988ff11f6e9b2ce59c8b667ba7ba60efcd87bd",
+  "position": 1
+}

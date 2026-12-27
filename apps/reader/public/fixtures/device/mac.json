@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "profileId": "demo",
+  "batchId": "batch-mac",
+  "events": [
+    {
+      "eventId": "mac-1",
+      "deviceId": "mac",
+      "seq": 1,
+      "itemId": "demo-day-01",
+      "parents": [],
+      "op": "progress.set",
+      "occurredAt": "2026-12-26T10:10:00+08:00",
+      "payload": {
+        "blockId": "color",
+        "offset": 0,
+        "percent": 62,
+        "revision": 1
+      }
+    }
+  ]
+}

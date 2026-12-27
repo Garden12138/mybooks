@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "profileId": "demo",
+  "batchId": "batch-phone",
+  "events": [
+    {
+      "eventId": "phone-1",
+      "deviceId": "phone",
+      "seq": 1,
+      "itemId": "demo-day-01",
+      "parents": [],
+      "op": "progress.set",
+      "occurredAt": "2026-12-26T10:10:00+08:00",
+      "payload": {
+        "blockId": "recall",
+        "offset": 0,
+        "percent": 36,
+        "revision": 1
+      }
+    }
+  ]
+}

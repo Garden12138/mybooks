@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-journal-02",
+  "revision": 1,
+  "kind": "chapter",
+  "workId": "demo-journal",
+  "workTitle": "书房手记",
+  "title": "书房手记·二",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-27",
+  "format": "md",
+  "presentation": "book",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "c1835098b3a4f6fd75246de2945000b893993ad66155fbbbfcfbdd6c29d4188d",
+  "position": 2
+}

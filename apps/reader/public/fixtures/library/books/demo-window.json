@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-window",
+  "revision": 1,
+  "kind": "single",
+  "workId": "demo-window",
+  "workTitle": "窗边观察札记",
+  "title": "窗边观察札记",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-26",
+  "format": "pdf",
+  "presentation": "report",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "7756027111740cc3cf6f09458edbc90b345f48d6510022fcdb95aa7f4e4c4412"
+}

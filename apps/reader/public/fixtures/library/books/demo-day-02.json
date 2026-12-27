@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-day-02",
+  "revision": 1,
+  "kind": "issue",
+  "workId": "demo-daily",
+  "workTitle": "认知拓展",
+  "title": "每一期都有自己的号码",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-27",
+  "format": "md",
+  "presentation": "newspaper",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "94c3ab2f1282ab466799d976fbf1ec44b71923a6191d8ba44e477f7051251a63",
+  "position": 2
+}

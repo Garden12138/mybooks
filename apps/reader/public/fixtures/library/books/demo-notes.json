@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-notes",
+  "revision": 1,
+  "kind": "single",
+  "workId": "demo-notes",
+  "workTitle": "窗台上的三件事",
+  "title": "窗台上的三件事",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-26",
+  "format": "txt",
+  "presentation": "book",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "95120adb9be462af8ee4615782ac6d361d75f0f2860a50533f9d0dc6d27c5574"
+}

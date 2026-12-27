@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-sea",
+  "revision": 1,
+  "kind": "single",
+  "workId": "demo-sea",
+  "workTitle": "海边两封信",
+  "title": "海边两封信",
+  "topic": "阅读练习",
+  "agent": "Demo",
+  "date": "2026-12-26",
+  "format": "epub",
+  "presentation": "book",
+  "cover": {
+    "type": "template"
+  },
+  "sha256": "b8c13681c67e3f50546b6df1cdf104387ddd5f43038f3eb72ff105dad916bd56"
+}

@@ -14,7 +14,7 @@ import { sha256 } from '../src/bytes.ts'
 
 const fixture = path.resolve('apps/reader/public/fixtures')
 
-function assert(cond: unknown, message: string): void {
+function assert(cond: unknown, message: string): asserts cond {
   if (!cond) throw new Error(message)
 }
 

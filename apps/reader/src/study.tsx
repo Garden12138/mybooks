@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { placeOnCanvas, placeOnRow, type Placement } from '@core/layout.ts'
 import { scene } from './scene'
-import { RoomArt, PhoneArt } from './themes'
 import { useStore, type Item, type Zone } from './store'
 
 const plate = (name: string) => `${import.meta.env.BASE_URL}plates/${name}`
@@ -11,109 +10,135 @@ export function Study({ phone }: { phone: boolean }) {
   if (store.ui.route === 'shelf' || (phone && store.ui.zone === 'shelf')) {
     return <ShelfScreen phone={phone} />
   }
-  if (phone && store.ui.zone === 'window') return <WindowScreen />
-  if (phone) return <DeskScreen />
-  return <WideRoom />
+  return <Room phone={phone} windowView={phone && store.ui.zone === 'window'} />
+}
+
+const paths = {
+  book: 'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14M5 8l4 .5M15 8.5l4-.5',
+  search: 'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2.2 5.3L21 21',
+  sliders: 'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  shelf: 'M3 4h4v16H3zM8 5h4v15H8zM13 6l4-1 4 14-4 1z',
+  window: 'M4 20V10a8 8 0 0 1 16 0v10ZM12 2v18M4 12h16',
+  desk: 'M2 14h20M4 14v7m16-7v7M9 14 5 8l4-5 4 3-4 4-2-3M14 11h6',
+  down: 'm6 9 6 6 6-6',
+}
+function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>
 }
 
 function TopBar() {
   const store = useStore()
+  const { settings, visibility, libraryName } = store.state
+  const status = settings.offline ? '离线' : visibility === 'public' ? '只读' : store.ui.storage === 'memory' ? '临时' : '本机'
   return (
-    <header className="topbar">
-      <div className="brand">mybooks</div>
+    <header className="topbar study-head">
+      <div className="brand"><Icon name="book" />mybooks</div>
       <label className="theme-picker">
-        <span className="sr">主题</span>
-        <select aria-label="主题" value={store.state.settings.theme} onChange={(event) => store.patchSettings({ theme: event.target.value as 'tokyo' | 'twilight' | 'midnight' })}>
+        <Icon name="sun" />
+        <select aria-label="主题" value={settings.theme} onChange={(event) => store.patchSettings({ theme: event.target.value as typeof settings.theme })}>
           <option value="tokyo">东京午后</option>
           <option value="twilight">暮色藏书阁</option>
           <option value="midnight">午夜收藏室</option>
         </select>
+        <Icon name="down" />
       </label>
-      <button type="button" onClick={() => store.openSearch(true)}>搜索</button>
-      <button type="button" onClick={() => store.syncNow()}>{store.state.settings.offline ? '离线' : '本机'}</button>
-      <button type="button" onClick={() => store.setRoute('settings')}>设置</button>
+      <div className="head-actions">
+        <button type="button" className="source" title="查看本机状态" onClick={() => store.toast(`${libraryName} · ${status} · 尚未连接 GitHub`)}>
+          <i />{libraryName}<span> · {status}</span>
+        </button>
+        <button type="button" title="搜索" aria-label="搜索" disabled={store.ui.arrange} onClick={() => store.openSearch(true)}><Icon name="search"/></button>
+        <button type="button" title="设置" aria-label="设置" disabled={store.ui.arrange} onClick={() => store.setRoute('settings')}><Icon name="sliders"/></button>
+      </div>
     </header>
   )
 }
 
-function Banner() {
-  const store = useStore()
-  const name = store.state.choice === 'demo' ? '示例书房' : store.state.simulated ? store.state.libraryName : store.state.libraryName
-  if (!store.state.choice) return null
-  return <p className="banner">{name}{store.state.visibility === 'public' ? ' · 只读' : ''}{store.state.settings.offline ? ' · 离线' : ''}</p>
-}
-
-function WideRoom() {
-  const store = useStore()
-  const fit = useFit(scene.wide.size[0], scene.wide.size[1])
-  const layout = store.shownLayout().filter((item) => item.row <= scene.wide.rows.length)
-  return (
-    <section className="screen">
-      <TopBar />
-      <Banner />
-      <div className="stage" ref={fit.ref} onPointerDown={(event) => swipe(event, store)}>
-        <div className="fit surface-wide" style={{ width: fit.box.dw, height: fit.box.dh, left: fit.box.ox, top: fit.box.oy }}>
-          {store.state.settings.theme === 'tokyo' ? <img src={plate('tokyo-wide.png')} alt="" /> : <RoomArt theme={store.state.settings.theme} />}
-          <button type="button" className="hot" style={box(scene.wide.zones.shelf)} aria-label="打开书柜" onClick={() => store.setRoute('shelf')} />
-          <button type="button" className="hot" style={box(scene.wide.zones.window)} aria-label="到窗边" onClick={() => store.openBinding(continueBinding(store))} />
-          {layout.map((item) => <BookButton key={item.binding} item={item} rows={scene.wide.rows} />)}
-          <LetterButton zone={scene.wide.zones.letter} />
-          <DeskBook zone={inset(scene.wide.zones.desk, 0.18, 0.12)} />
-          <button type="button" className="notebook" onClick={() => store.toggleNotebook(true)} aria-label="划线与书签">笔记</button>
-        </div>
-      </div>
-      <button type="button" className="continue" onClick={() => openContinue(store)}>{continueLabel(store)}</button>
-      <Overlays />
-    </section>
-  )
-}
-
-function DeskScreen() {
-  const store = useStore()
-  return (
-    <section className="screen phone">
-      <TopBar />
-      <Banner />
-      <div className="stage phone-stage" onPointerDown={(event) => swipe(event, store)}>
-        {store.state.settings.theme === 'tokyo' ? <PhonePhoto align="bottom" /> : <PhoneArt theme={store.state.settings.theme} zone="desk" />}
-        <LetterButton zone={[0.08, 0.16, 0.34, 0.16]} />
-        <DeskBook zone={[0.12, 0.38, 0.76, 0.34]} />
-        <button type="button" className="notebook phone-note" onClick={() => store.toggleNotebook(true)}>笔记</button>
-      </div>
-      <ActionRow />
-      <ZoneBar />
-      <Overlays />
-    </section>
-  )
-}
-
-function WindowScreen() {
+// A shared wall coordinate plane keeps furniture and hit targets registered.
+function Room({ phone, windowView = false }: { phone: boolean; windowView?: boolean }) {
   const store = useStore()
   const item = currentItem(store)
+  const zones = phone ? scene.phone.zones : scene.wide.zones
+  const shelf = () => phone ? store.setZone('shelf') : store.setRoute('shelf')
+  const byWindow = () => phone ? store.setZone('window') : openContinue(store, 'room')
   return (
-    <section className="screen phone">
+    <section className={`screen study ${phone ? 'phone' : 'wide'} ${windowView ? 'by-window' : ''}`}>
       <TopBar />
-      <Banner />
-      <div className="stage phone-stage" onPointerDown={(event) => swipe(event, store)}>
-        {store.state.settings.theme === 'tokyo' ? <PhonePhoto align="top" /> : <PhoneArt theme={store.state.settings.theme} zone="window" />}
-        <button type="button" className="hot window-hot" aria-label="沉浸阅读" onClick={() => openContinue(store, 'room')} />
-        <p className="window-caption">{item ? item.meta.title : '挑一本书，坐到窗边'}</p>
+      <div className="stage" onPointerDown={phone ? (event) => swipe(event, store) : undefined}>
+        <div className="room-plane">
+          <img className="scenery" src={plate(phone ? 'tokyo-phone.png' : 'tokyo-wide.png')} draggable={false} alt="" />
+          {!windowView && <>
+            <Miniatures phone={phone} />
+            <button type="button" className="hot cabinet-hot" style={box(zones.shelf)} aria-label="打开书柜" onClick={shelf}>
+              {!phone && <span><Icon name="shelf"/>书柜</span>}
+            </button>
+            <button type="button" className="hot seat-hot" style={box(zones.window)} aria-label="到窗边" onClick={byWindow}>
+              {!phone && <span><Icon name="window"/>窗边阅读</span>}
+            </button>
+          </>}
+        </div>
+        {windowView ? (
+          <button type="button" className="reading-seat" onClick={() => openContinue(store, 'room')}>
+            <Icon name="window"/><strong>{item?.meta.title || '拆开第一封信'}</strong>
+            <span>{item ? '在窗边读这篇' : '打开信件'}　→</span>
+          </button>
+        ) : (
+          <div className="desktop">
+            <button type="button" className="envelope" data-testid="envelope" aria-label="打开信件" onClick={() => store.openLetter()}>
+              <img alt="" draggable={false} src={plate('letter.png')} />
+              {(!store.state.choice || !!store.state.inboxUnseen.length) && <span className="dot" aria-label="未读" />}
+            </button>
+            <button type="button" className="deskbook" data-testid="desk-book" onClick={() => openContinue(store)}>
+              <img alt="" draggable={false} src={plate('folio.png')} />
+              <span className="inscription">
+                <small>{item?.meta.workTitle || 'mybooks'}</small>
+                <strong>{item?.meta.title || '给读者的一封信'}</strong>
+                <span>{continueLabel(store)}　→</span>
+              </span>
+            </button>
+            <button type="button" className="notebook" onClick={() => store.toggleNotebook(true)} aria-label="划线与书签">
+              <Icon name="book"/><span>笔 记</span>
+            </button>
+          </div>
+        )}
       </div>
-      <ActionRow />
-      <ZoneBar />
+      {phone && <ZoneBar />}
       <Overlays />
     </section>
   )
+}
+
+function BookFace({ item }: { item: Placement }) {
+  const store = useStore()
+  const title = label(store, item.binding)
+  const series = item.binding === 'work:demo-daily' || item.binding === 'work:demo-journal'
+  if (item.style === 'newspaper') return <span className="news"><b>{title}</b><i/><i/></span>
+  return <span className="binding" data-material={item.binding}>
+    {series && <img className="set" alt="" draggable={false} src={plate('volumes.png')} />}
+    <span className="cloth"><b>{title}</b><i /></span>
+  </span>
+}
+
+function Miniatures({ phone }: { phone: boolean }) {
+  const store = useStore()
+  const items = store.shownLayout().slice().sort((a,b) => a.row - b.row || (a.canvas?.x ?? a.x) - (b.canvas?.x ?? b.x))
+  return <div aria-hidden="true" className="miniatures">
+    {(phone ? [1, 2] : [1, 2, 3]).map(row => {
+      const group = items.filter(i => phone && row === 2 ? i.row >= 2 : i.row === row)
+      return <div key={row} className={`mini-row mini-${row}`}>
+        {group.map(i => <div className={`mini-item ${i.style}`} key={i.binding}><BookFace item={i}/></div>)}
+      </div>
+    })}
+  </div>
 }
 
 function ShelfScreen({ phone }: { phone: boolean }) {
   const store = useStore()
   return (
-    <section className="screen">
+    <section className={`screen shelves ${phone ? "phone" : ""}`}>
       <TopBar />
-      <Banner />
       <ShelfBoard phone={phone} />
-      {phone ? <ZoneBar /> : <button type="button" className="back" onClick={() => store.setRoute('study')}>回到书房</button>}
+      {phone && !store.ui.arrange && <ZoneBar />}
       <Overlays />
     </section>
   )
@@ -129,77 +154,92 @@ function ShelfBoard({ phone }: { phone: boolean }) {
   const minimal = store.state.settings.shelfStyle === 'minimal'
   const rows = scene.shelf.rows
 
-  const layoutRef = useRef(layout)
-  layoutRef.current = layout
-  function apply(binding: string, row: number, x: number, record: boolean) {
-    const result = placeOnRow(layoutRef.current, binding, row, x, rows.length)
+  function apply(binding: string, row: number, x: number) {
+    const result = placeOnRow(layout, binding, row, x, rows.length)
     if (!result.ok) {
       store.toast(result.message || '放回原处')
       return
     }
-    layoutRef.current = result.next
-    if (record) store.dropLayout(result.next)
-    else store.liveLayout(result.next)
+    store.dropLayout(result.next)
+  }
+
+  const available = new Map<string, Placement['style']>()
+  for (const { meta } of store.state.items) {
+    available.set('work:' + meta.workId, 'cover')
+    if (meta.kind === 'issue') available.set('item:' + meta.id, 'newspaper')
+  }
+  for (const entry of layout) available.delete(entry.binding)
+  function mount(binding: string, style: Placement['style']) {
+    const entry: Placement = { binding, style, row: 1, x: 0.12 }
+    const list = layout.concat(entry)
+    for (let slot = 0; slot < 18; slot++) {
+      const result = canvas
+        ? placeOnCanvas(list, binding, { x: .06 + slot % 3 * .32, y: .04 + Math.floor(slot / 3) * .16, w: .18, h: .14, r: 0 }, false)
+        : placeOnRow(list, binding, 1 + Math.floor(slot / 6), .08 + (slot % 6) * .165, rows.length)
+      if (result.ok) {
+        store.beginArrange()
+        store.dropLayout(result.next)
+        return
+      }
+    }
+    store.toast('没有合适的空位，先取下一本吧')
   }
 
   return (
-    <div className="shelf-wrap">
-      <div className={`fit shelf-fit ${minimal ? 'minimal-shelf' : ''}`} ref={frame}>
-        {store.state.settings.theme === 'tokyo' && !minimal && !canvas ? <img src={plate('tokyo-shelf.png')} alt="" /> : null}
-        {store.state.settings.theme !== 'tokyo' && !minimal && !canvas ? <PhoneArt theme={store.state.settings.theme} zone="shelf" /> : null}
-        {canvas ? <div className="canvas-bg" /> : null}
-        {layout.map((item) => (
-          <BookButton
-            key={item.binding}
-            item={item}
-            rows={rows}
-            lifted={lift === item.binding}
-            canvas={canvas}
+    <div className={`shelf-wrap ${phone ? 'compact' : ''}`}>
+      <div className="arrange-bar">
+        {store.ui.arrange ? <>
+          <button type="button" onClick={store.cancelArrange}>取消</button>
+          <button type="button" disabled={store.ui.undo.length < 2} onClick={store.undoLayout}>撤销</button>
+          {canvas && <label><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} />吸附</label>}
+          <button type="button" className="primary" onClick={store.completeArrange}>完成</button>
+        </> : <>
+          <button type="button" onClick={() => {store.setZone('desk'); store.setRoute('study')}}>← 书房</button>
+          <strong>我的书柜</strong>
+          <button type="button" className="primary" onClick={store.beginArrange}>整理</button>
+        </>}
+      </div>
+      <div className={`shelf-fit ${minimal ? 'minimal-shelf' : ''}`} ref={frame}>
+        {!minimal && !canvas && <img className="scenery" src={plate('tokyo-shelf.png')} alt="" draggable={false} />}
+        {canvas && <div className="canvas-bg" />}
+        {layout.map(item => (
+          <BookButton key={item.binding} item={item} rows={rows} lifted={lift === item.binding}
+            canvas={canvas} frame={frame} onLift={setLift}
             onDrag={(next, done) => {
-              if (canvas && item.canvas) {
-                const result = placeOnCanvas(layoutRef.current, item.binding, next, snap)
-                if (!result.ok) {
-                  if (done) store.toast(result.message || '放回原处')
-                  return
-                }
-                layoutRef.current = result.next
-                if (done) store.dropLayout(result.next)
-                else store.liveLayout(result.next)
-                return
-              }
-              if (!('row' in next)) return
-              apply(item.binding, next.row, next.x, done)
+              // Always calculate from the pre-drag snapshot. Invalid drops restore it.
+              const result = 'row' in next
+                ? placeOnRow(layout, item.binding, next.row, next.x, rows.length)
+                : placeOnCanvas(layout, item.binding, next, snap)
+              if (!result.ok) {
+                store.liveLayout(layout)
+                if (done) store.toast(result.message || '放回原处')
+              } else if (done) store.dropLayout(result.next)
+              else store.liveLayout(result.next)
             }}
-            frame={frame}
-            onLift={setLift}
           />
         ))}
       </div>
-      <div className="arrange-bar">
-        <button type="button" onClick={() => store.beginArrange()}>整理</button>
-        <button type="button" onClick={() => store.undoLayout()}>撤销</button>
-        <button type="button" onClick={() => store.cancelArrange()}>取消</button>
-        <button type="button" className="primary" onClick={() => store.completeArrange()}>完成</button>
-        {canvas ? <label className="check"><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} />吸附</label> : null}
-      </div>
-      <details className="booklist" open={minimal}>
-        <summary>书目列表</summary>
-        <ul>
-          {layout.map((item) => (
-            <li key={item.binding}>
-              <span>{label(store, item.binding)}</span>
-              <button type="button" onClick={() => apply(item.binding, item.row - 1, item.x, true)}>上一层</button>
-              <button type="button" onClick={() => apply(item.binding, item.row + 1, item.x, true)}>下一层</button>
-              <button type="button" onClick={() => apply(item.binding, item.row, item.x - 0.08, true)}>向左</button>
-              <button type="button" onClick={() => apply(item.binding, item.row, item.x + 0.08, true)}>向右</button>
-              <button type="button" onClick={() => store.openBinding(item.binding)}>打开</button>
-              <button type="button" onClick={() => store.removePlacement(item.binding)}>取下</button>
-            </li>
-          ))}
-          {!layout.length ? <li>书柜是空的，底图还在。</li> : null}
-        </ul>
-      </details>
-      {phone ? <ActionRow /> : null}
+      <aside className="booklist">
+        <h2>{store.ui.arrange ? '摆放藏书' : '架上藏书'}</h2>
+        <p>{store.ui.arrange ? '拖到喜欢的位置。完成后保存在本机。' : '点书阅读，长按或拖动整理。'}</p>
+        {layout.map(item => (
+          <div className="catalog-line" key={item.binding}>
+            {store.ui.arrange ? <>
+              <b>{label(store, item.binding)}</b>
+              {!canvas && <div>{([[-1,0,'↑'],[1,0,'↓'],[0,-.08,'←'],[0,.08,'→']] as const).map(([dy,dx,dir]) =>
+                <button key={dir} onClick={() => apply(item.binding,item.row + dy,item.x + dx)}>{dir}</button>)}</div>}
+              <button onClick={() => store.removePlacement(item.binding)}>取下</button>
+            </> : <button onClick={() => store.openBinding(item.binding)}><small>{canvas ? '画布' : `0${item.row} 层`}</small>{label(store, item.binding)}</button>}
+          </div>
+        ))}
+        {!layout.length && <p>这里还没有藏书。</p>}
+        {!!available.size && <h2>待上架</h2>}
+        {Array.from(available).map(([key,style]) => <div className="catalog-line" key={key}>
+          <b>{label(store, key)}</b>
+          <button onClick={() => mount(key,style)}>上架</button>
+        </div>)}
+        {!store.state.items.length && !store.ui.arrange && <button onClick={store.openLetter}>从信件开始</button>}
+      </aside>
     </div>
   )
 }
@@ -225,17 +265,15 @@ function BookButton({ item, rows, lifted, canvas, onDrag, frame, onLift }: {
       style={style}
       data-testid={item.binding}
       onPointerDown={(event) => {
-        if (!onDrag || !frame?.current) {
-          if (event.pointerType === 'mouse') return
-        }
-        dragBook(event, item, frame?.current, store, onDrag, onLift)
+        dragBook(event, item, frame?.current ?? undefined, store, onDrag, onLift)
       }}
       onClick={(event) => {
-        if (onDrag || store.ui.dragging) event.preventDefault()
-        else store.openBinding(item.binding)
+        if (event.detail === 0 && !store.ui.arrange) store.openBinding(item.binding)
       }}
+      aria-label={label(store, item.binding)}
+      title={label(store, item.binding)}
     >
-      <span>{label(store, item.binding)}</span>
+      <BookFace item={item} />
     </button>
   )
 }
@@ -248,118 +286,72 @@ function dragBook(
   onDrag: ((next: { row: number; x: number } | { x: number; y: number; w: number; h: number; r: number }, done: boolean) => void) | undefined,
   onLift?: (binding: string | null) => void,
 ) {
-  if (!onDrag || !frame) {
-    return
-  }
+  if (!onDrag || !frame || event.button !== 0 || event.isPrimary === false || store.ui.dragging) return
   event.stopPropagation()
   event.preventDefault()
-  const startX = event.clientX
-  const startY = event.clientY
+  const { clientX: sx, clientY: sy, pointerId, pointerType } = event
+  const snapshot = store.shownLayout()
+  const at = localPoint(frame, sx, sy)
+  const controller = new AbortController()
+  const { signal } = controller
   let dragging = false
   let timer = 0
   const arm = () => {
+    if (dragging) return
     dragging = true
     store.beginArrange()
     store.setDragging(true)
     onLift?.(item.binding)
   }
-  if (event.pointerType !== 'mouse') timer = window.setTimeout(arm, scene.gestures.holdMs)
-  const move = (ev: PointerEvent) => {
-    const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY)
-    if (!dragging && dist > scene.gestures.slopCssPx) {
-      window.clearTimeout(timer)
-      if (event.pointerType === 'mouse' || store.ui.arrange) arm()
-      else {
-        teardown()
-        return
-      }
-    }
-    if (!dragging) return
-    const point = localPoint(frame, ev.clientX, ev.clientY)
-    if (store.state.settings.shelfStyle === 'canvas' && item.canvas) {
-      onDrag({ ...item.canvas, x: point.x - item.canvas.w / 2, y: point.y - item.canvas.h / 2 }, false)
-    } else {
-      const row = nearest(point.y, scene.shelf.rows)
-      const rowDef = scene.shelf.rows[row - 1]
-      const x = (point.x - rowDef[0]) / (rowDef[1] - rowDef[0])
-      onDrag({ row, x }, false)
-    }
-  }
-  const up = (ev: PointerEvent) => {
+  function release() {
+    controller.abort()
     window.clearTimeout(timer)
-    teardown()
-    const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY)
-    if (!dragging && dist < scene.gestures.slopCssPx) {
-      store.openBinding(item.binding)
-      return
-    }
     if (dragging) {
-      const point = localPoint(frame, ev.clientX, ev.clientY)
-      if (store.state.settings.shelfStyle === 'canvas' && item.canvas) onDrag({ ...item.canvas, x: point.x - item.canvas.w / 2, y: point.y }, true)
-      else {
-        const row = nearest(point.y, scene.shelf.rows)
-        const rowDef = scene.shelf.rows[row - 1]
-        onDrag({ row, x: (point.x - rowDef[0]) / (rowDef[1] - rowDef[0]) }, true)
-      }
-    }
-    store.setDragging(false)
-    onLift?.(null)
-  }
-  const teardown = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    window.removeEventListener('pointercancel', up)
-  }
-  window.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
-  window.addEventListener('pointercancel', up)
-  const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === 'Escape' && dragging) {
-      store.undoLayout()
       store.setDragging(false)
       onLift?.(null)
-      teardown()
     }
   }
-  window.addEventListener('keydown', onKey, { once: true })
-}
-
-function LetterButton({ zone }: { zone: readonly number[] }) {
-  const store = useStore()
-  const unread = !store.state.choice || store.state.inboxUnseen.length > 0
-  return (
-    <button type="button" className="envelope" style={box(zone)} data-testid="envelope" onClick={() => store.openLetter()}>
-      <span className="flap" />
-      <span className="seal" aria-hidden="true" />
-      {unread ? <span className="dot" aria-label="未读" /> : null}
-      <span className="sr">信封</span>
-    </button>
-  )
-}
-
-function DeskBook({ zone }: { zone: readonly number[] }) {
-  const store = useStore()
-  const item = store.state.items.find((entry) => entry.meta.id === store.state.deskId)
-  return (
-    <button type="button" className="deskbook" style={box(zone)} data-testid="desk-book" onClick={() => (item ? store.openRead(item.meta.id) : store.openLetter())}>
-      <span className="page left" />
-      <span className="page right">
-        <strong>{item ? item.meta.title : '示例'}</strong>
-        <em>{item ? item.meta.workTitle : '先拆开这封信'}</em>
-      </span>
-    </button>
-  )
-}
-
-function ActionRow() {
-  const store = useStore()
-  return (
-    <div className="actions">
-      <button type="button" onClick={() => store.beginArrange()}>整理书柜</button>
-      <button type="button" className="primary" onClick={() => openContinue(store)}>{continueLabel(store)}</button>
-      <button type="button" onClick={() => openContinue(store, 'room')}>沉浸阅读</button>
-    </div>
-  )
+  const cancel = () => {
+    if (dragging) store.liveLayout(snapshot)
+    release()
+  }
+  const far = (e: PointerEvent) => Math.hypot(e.clientX - sx, e.clientY - sy) > scene.gestures.slopCssPx
+  const place = (e: PointerEvent, commit: boolean) => {
+    const point = localPoint(frame, e.clientX, e.clientY)
+    if (item.canvas && store.state.settings.shelfStyle === 'canvas') {
+      onDrag({ ...item.canvas, x: item.canvas.x + point.x - at.x, y: item.canvas.y + point.y - at.y }, commit)
+      return
+    }
+    const prev = scene.shelf.rows[item.row - 1] ?? scene.shelf.rows[0]
+    const row = nearest(prev[2] + point.y - at.y, scene.shelf.rows)
+    const def = scene.shelf.rows[row - 1]
+    onDrag({ row, x: item.x + (point.x - at.x) / (def[1] - def[0]) }, commit)
+  }
+  if (pointerType !== 'mouse') timer = window.setTimeout(arm, scene.gestures.holdMs)
+  window.addEventListener('pointermove', e => {
+    if (e.pointerId !== pointerId) return
+    if (!dragging && far(e)) {
+      if (pointerType === 'mouse' || store.ui.arrange) arm()
+      else return cancel()
+    }
+    if (dragging) place(e, false)
+  }, { signal })
+  window.addEventListener('pointerup', e => {
+    if (e.pointerId !== pointerId) return
+    if (!dragging && !far(e) && !store.ui.arrange) store.openBinding(item.binding)
+    if (dragging && far(e)) place(e, true)
+    else if (dragging) store.liveLayout(snapshot)
+    release()
+  }, { signal })
+  window.addEventListener('pointercancel', e => { if (e.pointerId === pointerId) cancel() }, { signal })
+  window.addEventListener('blur', cancel, { signal })
+  window.addEventListener('resize', cancel, { signal })
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation()
+      cancel()
+    }
+  }, { signal, capture: true })
 }
 
 function ZoneBar() {
@@ -369,7 +361,7 @@ function ZoneBar() {
   return (
     <nav className="zones" aria-label="书房位置">
       {zones.map((zone) => (
-        <button key={zone} type="button" aria-current={store.ui.zone === zone} onClick={() => { store.setZone(zone); store.setRoute('study') }}>{names[zone]}</button>
+        <button key={zone} type="button" aria-current={(store.ui.route === 'shelf' ? 'shelf' : store.ui.zone) === zone} onClick={() => { store.setZone(zone); store.setRoute('study') }}><Icon name={zone}/>{names[zone]}</button>
       ))}
     </nav>
   )
@@ -403,8 +395,8 @@ function LetterDialog() {
         {page === 'welcome' ? (
           <>
             <h2 id="letter-title">欢迎来到你的私人书房。</h2>
-            <p>从今天开始，你的 AI Agent 可以为你撰写书籍、投递报刊、编纂杂志。</p>
-            <p>在这里，你可以收藏每一次好奇，记录每一次成长。</p>
+            <p>窗边有一把空椅子，书桌上是今天的第一封信。</p>
+            <p>先读读示例里的《认知拓展》，或打开本机的书库文件夹。</p>
             <p>愿你永远保持对世界的好奇心。</p>
             <p>—— mybooks</p>
           </>
@@ -445,7 +437,7 @@ function LetterDialog() {
             </>
           ) : (
             <>
-              <h2 id="letter-title">创建我的图书馆</h2>
+              <h2 id="letter-title">本机试建</h2>
               <label>所有者<input value={owner} onChange={(event) => setOwner(event.target.value)} /></label>
               <label>内容仓库<input value={repo} onChange={(event) => setRepo(event.target.value)} /></label>
               <label>记忆库，可留空<input value={memory} onChange={(event) => setMemory(event.target.value)} /></label>
@@ -456,24 +448,34 @@ function LetterDialog() {
         ) : null}
         {page === 'connect' ? (
           <>
-            <h2 id="letter-title">连接已有图书馆</h2>
-            <label>仓库地址<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://github.com/owner/library" /></label>
-            <button type="button" onClick={() => store.refuseRemote(url)}>检查这个地址</button>
+            <h2 id="letter-title">打开本机书库</h2>
+            <label>仓库地址（暂未接入）<input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://github.com/owner/library" /></label>
+            <button type="button" onClick={() => store.refuseRemote(url)}>查看接入说明</button>
             <button type="button" onClick={() => void store.connectSample()}>连接本地公开样例</button>
             <label className="file">选择本机文件夹
               <input type="file" multiple onChange={(event) => {
                 const input = event.currentTarget
                 input.setAttribute('webkitdirectory', '')
-                if (input.files) void store.connectFiles([...input.files])
+                if (input.files) void store.connectFiles([...input.files]).catch(() => store.toast('文件夹读取失败，原书库未换出'))
               }} ref={(node) => node?.setAttribute('webkitdirectory', '')} />
             </label>
           </>
         ) : null}
-        <div className="row entries">
-          <button type="button" onClick={() => { setPage('create'); setConfirming(false) }}>创建我的图书馆</button>
-          <button type="button" onClick={() => setPage('connect')}>连接已有图书馆</button>
-          <button type="button" className="primary" onClick={() => void store.chooseDemo()}>先体验一下</button>
-        </div>
+        {(page === 'welcome' || page === 'mail') && <label className="trial-file">
+          试读本机 HTML
+          <input className="sr" aria-label="试读本机 HTML" type="file" accept=".html,.htm" onChange={e => {
+            const file = e.target.files?.[0]
+            if (file) void store.previewFile(file)
+            e.target.value = ''
+          }} />
+          <small>仅本次打开，不加入书库</small>
+        </label>}
+        {page === 'welcome' && <div className="row entries">
+          <button type="button" onClick={() => { setPage('create'); setConfirming(false) }}>本机试建</button>
+          <button type="button" onClick={() => setPage('connect')}>打开本机书库</button>
+          <button type="button" className="primary" onClick={() => void store.chooseDemo()}>体验示例书房</button>
+        </div>}
+        {page !== "mail" && page !== "welcome" && <button onClick={() => setPage("welcome")}>返回</button>}
         <button type="button" className="texty" onClick={() => store.closeLetter()}>合上信</button>
       </div>
     </div>
@@ -488,6 +490,7 @@ function SearchDialog() {
     <div className="modal" role="dialog" aria-modal="true" aria-label="搜索">
       <div className="paper">
         <input autoFocus aria-label="搜索标题、出版者或主题" value={store.ui.query} onChange={(event) => store.setQuery(event.target.value)} />
+        {!hits.length && <p>没找到相关书目。</p>}
         <ul className="mail">{hits.map((item) => <li key={item.meta.id}><button type="button" onClick={() => store.openRead(item.meta.id)}>{item.meta.title}</button></li>)}</ul>
         <button type="button" onClick={() => store.openSearch(false)}>关闭</button>
       </div>
@@ -522,35 +525,6 @@ function Chooser() {
       </div>
     </div>
   )
-}
-
-function PhonePhoto({ align }: { align: 'top' | 'bottom' }) {
-  return <img className={`phone-photo ${align}`} src={plate('tokyo-phone.png')} alt="" />
-}
-
-function useFit(imgW: number, imgH: number) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState({ dw: 0, dh: 0, ox: 0, oy: 0 })
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const measure = () => {
-      const rect = element.getBoundingClientRect()
-      const scale = Math.min(rect.width / imgW, rect.height / imgH)
-      const dw = imgW * scale
-      const dh = imgH * scale
-      setBox({ dw, dh, ox: (rect.width - dw) / 2, oy: (rect.height - dh) / 2 })
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [imgW, imgH])
-  return { ref, box }
-}
-
-function inset(zone: readonly number[], padX: number, padY: number) {
-  return [zone[0] + zone[2] * padX, zone[1] + zone[3] * padY, zone[2] * (1 - padX * 2), zone[3] * (1 - padY * 2)] as const
 }
 
 function box(zone: readonly number[]) {
@@ -588,22 +562,18 @@ function label(store: ReturnType<typeof useStore>, binding: string) {
 }
 
 function currentItem(store: ReturnType<typeof useStore>): Item | undefined {
-  return store.state.items.find((item) => item.meta.id === (store.state.deskId || store.state.inboxUnseen[0]))
+  return store.state.items.find((item) => item.meta.id === store.state.deskId) ?? store.state.items.find((item) => item.meta.id === store.state.inboxUnseen[0]) ?? store.state.items[0]
 }
 
 function continueLabel(store: ReturnType<typeof useStore>) {
-  if (Object.keys(store.state.positions).length) return '继续阅读'
-  if (store.state.inboxUnseen.length || store.state.deskId) return '打开新刊'
-  return '挑一本书'
-}
-
-function continueBinding(store: ReturnType<typeof useStore>) {
-  const id = store.state.deskId || store.state.items[0]?.meta.id
-  return id ? `item:${id}` : 'item:none'
+  const item = currentItem(store)
+  if (!item) return '拆开信件'
+  if (store.state.started.includes(item.meta.id) || store.state.positions[item.meta.id]) return '继续阅读'
+  return item.meta.kind === 'issue' ? '打开新刊' : '开始阅读'
 }
 
 function openContinue(store: ReturnType<typeof useStore>, mode?: 'room') {
-  const id = store.state.deskId || store.state.inboxUnseen[0] || store.state.items[0]?.meta.id
+  const id = currentItem(store)?.meta.id
   if (!id) {
     store.openLetter()
     return
@@ -630,9 +600,11 @@ function swipe(event: React.PointerEvent, store: ReturnType<typeof useStore>) {
   const teardown = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', teardown)
+    window.removeEventListener('pointercancel', teardown)
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', teardown)
+  window.addEventListener('pointercancel', teardown)
 }
 
 export function ShellChrome() {

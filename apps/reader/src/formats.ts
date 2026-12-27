@@ -25,9 +25,25 @@ export async function articleHtml(format: string, bytes: Uint8Array): Promise<{ 
   return { html: '', note: 'pdf' }
 }
 
+export function indexBlocks(doc: Document) {
+  const nodes = Array.from(doc.body.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,figcaption,tr'))
+    .filter(node => !node.closest('section[data-mb-quiz="single"]') && !node.querySelector('p,li,pre,blockquote') && node.textContent?.trim())
+  const seen = new Set<string>()
+  nodes.forEach((node,index) => {
+    if (!node.id || seen.has(node.id)) {
+      let id = 'b' + index
+      while (seen.has(id) || doc.getElementById(id)) id += '-'
+      node.id = id
+    }
+    seen.add(node.id)
+    node.setAttribute('data-mb-block', '')
+  })
+  return nodes
+}
+
 export function blocksFrom(html: string): Block[] {
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  return [...doc.body.querySelectorAll('h1,h2,h3,p,li,pre,blockquote')].map((node, index) => ({
+  return indexBlocks(doc).map((node, index) => ({
     id: (node as HTMLElement).id || `b${index}`,
     text: node.textContent?.trim() || '',
     html: (node as HTMLElement).outerHTML,
@@ -74,6 +90,6 @@ function decode(bytes: Uint8Array): string {
   }
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char] as string))
 }

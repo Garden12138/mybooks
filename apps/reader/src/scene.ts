@@ -11,6 +11,7 @@ export const scene = {
     rows: [
       [0.06, 0.25, 0.311],
       [0.178, 0.37, 0.48],
+      [0.18, 0.44, 0.55],
     ],
   },
   phone: {
@@ -39,4 +40,7 @@ export const initialPlacements = [
   { binding: 'work:demo-daily', row: 1, x: 0.2, style: 'cover' as const },
   { binding: 'item:demo-day-01', row: 2, x: 0.52, style: 'newspaper' as const },
   { binding: 'work:demo-journal', row: 3, x: 0.31, style: 'spine' as const },
+  { binding: 'work:demo-sea', row: 1, x: 0.43, style: 'cover' as const },
+  { binding: 'work:demo-window', row: 2, x: 0.31, style: 'cover' as const },
+  { binding: 'work:demo-notes', row: 3, x: 0.52, style: 'cover' as const },
 ]

@@ -10,7 +10,8 @@
     "preview": "vite preview --config apps/reader/vite.config.ts --host 127.0.0.1 --port 4173",
     "test": "node --experimental-strip-types packages/core/test/core.test.ts",
     "mybooks": "node --experimental-strip-types apps/cli/mybooks.ts",
-    "mcp": "node --experimental-strip-types apps/mcp/server.ts"
+    "mcp": "node --experimental-strip-types apps/mcp/server.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "fflate": "^0.8.2",
@@ -20,6 +21,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",

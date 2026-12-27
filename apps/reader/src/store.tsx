@@ -4,7 +4,7 @@ import { importLegacy, mergeLegacy, type LegacyApplied } from '@core/legacy.ts'
 import { cloneLayout, type Placement } from '@core/layout.ts'
 import { emptyPrivateLibrary, publish } from '@core/publish.ts'
 import { agreedProgress, applyEvents, emptySync, type SyncEvent } from '@core/sync.ts'
-import type { Publication } from '@core/validate.ts'
+import { validatePublication, type Publication } from '@core/validate.ts'
 import { encodeUtf8 } from '@core/bytes.ts'
 import { initialPlacements } from './scene'
 
@@ -60,6 +60,7 @@ type Ui = {
   noticed: string[]
   zone: Zone
   route: 'study' | 'shelf' | 'read' | 'settings'
+  preview: Item | null
   readId: string | null
   toast: string
   search: boolean
@@ -80,7 +81,7 @@ function seed(style: ShelfStyle): Placement[] {
   if (style !== 'canvas') return base
   return base.map((item, index) => ({
     ...item,
-    canvas: { x: 0.1 + index * 0.24, y: 0.16 + (item.row - 1) * 0.02, w: 0.18, h: 0.22, r: 0 },
+    canvas: { x: 0.1 + index % 3 * 0.3, y: 0.16 + Math.floor(index / 3) * 0.34, w: 0.18, h: 0.16, r: 0 },
   }))
 }
 
@@ -141,6 +142,7 @@ async function idbGet(): Promise<AppState | null> {
   return new Promise((resolve, reject) => {
     const request = db.transaction('kv', 'readonly').objectStore('kv').get('state')
     request.onsuccess = () => resolve((request.result as AppState | undefined) ?? null)
+    request.transaction!.oncomplete = () => db.close()
     request.onerror = () => reject(request.error)
   })
 }
@@ -148,9 +150,10 @@ async function idbGet(): Promise<AppState | null> {
 async function idbSet(state: AppState): Promise<void> {
   const db = await openDb()
   await new Promise<void>((resolve, reject) => {
-    const request = db.transaction('kv', 'readwrite').objectStore('kv').put(state, 'state')
-    request.onsuccess = () => resolve()
-    request.onerror = () => reject(request.error)
+    const transaction = db.transaction('kv', 'readwrite')
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onabort = () => { db.close(); reject(transaction.error) }
+    transaction.objectStore('kv').put(state, 'state')
   })
 }
 
@@ -202,6 +205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     zone: 'desk',
     route: 'study',
     readId: null,
+    preview: null,
     toast: '',
     search: false,
     query: '',
@@ -256,6 +260,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const api = useMemo<StoreApi>(() => {
+    const canReplace = () => (!ref.current.choice && !ref.current.items.length && !ref.current.questions.length && !ref.current.marks.length) || window.confirm('此操作将替换当前设备上的书库、布局、进度和本机问题。确定切换吗？')
+    const resetLibrary = (current: AppState) => ({
+      ...blank(), simRepos: current.simRepos,
+      settings: { ...current.settings, modeByItem: {}, memoryConsent: false, lastSyncAt: null },
+    })
     const savedLayout = () => ref.current.layouts[ref.current.settings.shelfStyle] ?? []
     const shownLayout = () => uiRef.current.draft ?? savedLayout()
     return {
@@ -263,10 +272,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ui,
       toast,
       setZone: (zone) => setUi((current) => ({ ...current, zone })),
-      setRoute: (route) => setUi((current) => ({ ...current, route, letter: route === 'study' ? current.letter : false })),
+      setRoute: (route) => setUi((current) => ({ ...current, route, preview: null, letter: route === 'study' ? current.letter : false })),
+      previewFile: async file => {
+        if (!/\.html?$/i.test(file.name) || file.size > 8 * 1024 * 1024) {
+          toast('请选择 8 MB 以内的 HTML 文件')
+          return
+        }
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const meta: Publication = {
+            schemaVersion: 1, id: 'local-preview', revision: 1, kind: 'single',
+            workId: 'local-preview', workTitle: '临时试读', title: file.name.replace(/\.html?$/i, ''),
+            agent: '本机', format: 'html', presentation: 'book', cover: { type: 'template' },
+            date: new Date().toISOString().slice(0, 10), sha256: await sha256(bytes),
+          }
+          setUi(current => ({ ...current, preview: { bytes, meta }, letter: false, route: 'read', readId: null }))
+        } catch { toast('文件未能打开，请重新选择') }
+      },
       openRead: (id) => {
         update((current) => ({ ...current, started: current.started.includes(id) ? current.started : [...current.started, id], deskId: id }))
-        setUi((current) => ({ ...current, route: 'read', readId: id, letter: false, chooser: null }))
+        setUi((current) => ({ ...current, search: false, notebook: false, route: 'read', readId: id, letter: false, chooser: null }))
       },
       openBinding: (binding) => {
         const items = binding.startsWith('item:')
@@ -274,7 +299,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : ref.current.items.filter((item) => item.meta.workId === binding.slice(5)).sort((a, b) => (a.meta.position ?? 0) - (b.meta.position ?? 0))
         if (items.length === 1) {
           update((current) => ({ ...current, started: current.started.includes(items[0].meta.id) ? current.started : [...current.started, items[0].meta.id], deskId: items[0].meta.id }))
-          setUi((current) => ({ ...current, route: 'read', readId: items[0].meta.id, chooser: null }))
+          setUi((current) => ({ ...current, search: false, notebook: false, route: 'read', readId: items[0].meta.id, chooser: null }))
         } else if (items.length > 1) setUi((current) => ({ ...current, chooser: items }))
         else toast('这本还没有正文')
       },
@@ -307,12 +332,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setUi((current) => ({ ...current, arrange: false, dragging: false, draft: null, undo: [] }))
       },
       removePlacement: (binding) => {
-        const style = ref.current.settings.shelfStyle
-        update((current) => ({
-          ...current,
-          layouts: { ...current.layouts, [style]: current.layouts[style].filter((item) => item.binding !== binding) },
-        }), '已从这一层取下，书目还在')
-        setUi((current) => ({ ...current, draft: null, undo: [] }))
+        const draft = shownLayout().filter(i => i.binding !== binding)
+        setUi(current => ({ ...current, draft, undo: [...current.undo, cloneLayout(draft)] }))
       },
       cycleDesk: () => {
         const items = ref.current.items
@@ -325,7 +346,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStyle: (shelfStyle) => update((current) => ({ ...current, settings: { ...current.settings, shelfStyle } })),
       savePosition: (itemId, position) => update((current) => {
         const next = { ...current, positions: { ...current.positions, [itemId]: position } }
-        if (current.settings.sync.progress && current.writable && !current.settings.offline) {
+        if (!current.simulated && current.settings.sync.progress && current.writable) {
           next.outbox = [...current.outbox, { id: `p${Date.now()}`, op: 'progress.set', itemId }]
         }
         return next
@@ -335,7 +356,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...current,
         favorites: current.favorites.includes(itemId) ? current.favorites.filter((id) => id !== itemId) : [...current.favorites, itemId],
       })),
-      ask: (question) => update((current) => ({ ...current, questions: [...current.questions, { ...question, status: 'handed_off', mastery: 'unknown', consent: current.settings.memoryConsent }] }), currentRefMessage()),
+      ask: (question) => {
+        if (!ref.current.settings.memoryConsent) return
+        update(current => ({ ...current, questions: [...current.questions, { ...question, status: 'draft', mastery: 'unknown', consent: true }] }))
+      },
       clearQuestions: () => update((current) => ({ ...current, questions: [] }), '已清除本机待交接的问题'),
       acceptPending: () => {
         const pending = ref.current.pending
@@ -360,8 +384,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         try {
           const items = await loadListed(DEMO_FILES)
           const layouts = Object.fromEntries(styles.map((style) => [style, seed(style)])) as AppState['layouts']
+          if (!canReplace()) return
           update((current) => ({
-            ...current,
+            ...resetLibrary(current),
             choice: 'demo',
             libraryName: '示例书房',
             simulated: true,
@@ -395,8 +420,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           toast('已有同名目标。可以改为连接，或另选名称')
           return
         }
+        if (!canReplace()) return
         update((current) => ({
-          ...current,
+          ...resetLibrary(current),
           choice: 'created',
           libraryName: `${owner}/${repo}`,
           simulated: true,
@@ -414,8 +440,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       connectSample: async () => {
         try {
           const items = await loadListed(DEMO_FILES)
+          if (!canReplace()) return
           update((current) => ({
-            ...current,
+            ...resetLibrary(current),
             choice: 'connected',
             libraryName: '公开样例（只读）',
             simulated: true,
@@ -433,7 +460,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       },
       refuseRemote: (url: string) => {
-        if (url.trim()) toast('未授权，不会访问这个地址。可以改用本机文件夹或公开样例')
+        toast('尚未接入 GitHub。可以打开本机文件夹或公开样例')
       },
       connectFiles: async (files: File[]) => {
         const pairs = new Map<string, { body?: File; meta?: File }>()
@@ -443,7 +470,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const base = rel.split('/').pop() ?? ''
           const dot = base.lastIndexOf('.')
           if (dot < 1) continue
-          const id = base.slice(0, dot)
+          const id = rel.slice(0, rel.length - base.length + dot)
           const ext = base.slice(dot + 1)
           const slot = pairs.get(id) ?? {}
           if (ext === 'json') slot.meta = file
@@ -454,8 +481,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const [id, pair] of pairs) {
           if (!pair.body || !pair.meta) continue
           const body = new Uint8Array(await pair.body.arrayBuffer())
-          const meta = JSON.parse(await pair.meta.text()) as Publication
-          if (meta.id !== id) continue
+          let meta: Publication
+          try {
+            meta = JSON.parse(await pair.meta.text())
+            if (validatePublication(meta, body.byteLength)) continue
+          } catch { continue }
+          if (!pair.body.name.endsWith('.' + meta.format) || meta.id !== id.split('/').pop() || items.some(i => i.meta.id === meta.id)) continue
           const digest = await sha256(body)
           if (digest !== meta.sha256) {
             toast(`${id} 摘要不符，已跳过`)
@@ -467,8 +498,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           toast('这个文件夹里没有可阅读的书，或还是空库')
           return
         }
+        if (!canReplace()) return
         update((current) => ({
-          ...current,
+          ...resetLibrary(current),
           choice: 'connected',
           libraryName: '本机文件夹',
           simulated: true,
@@ -476,7 +508,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           writable: true,
           items,
           deskId: items[0].meta.id,
-          layouts: Object.fromEntries(styles.map((style) => [style, []])) as AppState['layouts'],
+          layouts: { minimal: [], skeuo: [], canvas: [], library: [] },
+          inboxUnseen: items.map(i => i.meta.id),
         }))
         setUi((current) => ({ ...current, letter: false }))
         toast(`已读入 ${items.length} 篇。这是本机文件夹，不是 GitHub`)
@@ -569,11 +602,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           toast('没有可写的私有目标，进度只留在本机')
           return
         }
-        update((current) => ({ ...current, outbox: [], settings: { ...current.settings, lastSyncAt: new Date().toISOString() } }), '这是本地模拟同步，没有访问 GitHub')
+        toast('尚未连接 GitHub，待同步记录仍在本机')
       },
       applyTemplate: (raw: string) => {
-        const parsed = JSON.parse(raw) as { shelfStyle?: ShelfStyle; placements?: Placement[] }
-        if (!parsed.shelfStyle || !Array.isArray(parsed.placements)) {
+        let parsed: { shelfStyle?: ShelfStyle; placements?: Placement[] }
+        try { parsed = JSON.parse(raw) } catch { toast('无法读取布局文件'); return }
+        if (!parsed?.shelfStyle || !styles.includes(parsed.shelfStyle) || !Array.isArray(parsed.placements) ||
+          new Set(parsed.placements.map(i => i?.binding)).size !== parsed.placements.length ||
+          parsed.placements.some(i => !i || typeof i.binding !== 'string' || !/^(item|work):.+/.test(i.binding)
+            || ![1,2,3].includes(i.row) || !Number.isFinite(i.x) || i.x < 0 || i.x > 1
+            || !['cover','spine','flat','newspaper'].includes(i.style)
+            || (parsed.shelfStyle === 'canvas' && !i.canvas)
+            || (i.canvas && (![i.canvas.x,i.canvas.y,i.canvas.w,i.canvas.h,i.canvas.r].every(Number.isFinite)
+              || i.canvas.w <= 0 || i.canvas.h <= 0 || i.canvas.x < 0 || i.canvas.y < 0
+              || i.canvas.x+i.canvas.w > 1 || i.canvas.y+i.canvas.h > 1)))) {
           toast('模板不完整')
           return
         }
@@ -588,7 +630,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ref.current = next
         setState(next)
         setUi((current) => ({ ...current, route: 'study', letter: true, draft: null, arrange: false }))
-        if (hydrated.current) void idbSet(next)
+        if (hydrated.current && uiRef.current.storage !== 'memory') void idbSet(next).catch(() => toast('存储操作失败'))
         toast('已移除本机副本')
       },
       shownLayout,
@@ -643,9 +685,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toast(result.message || result.status)
     }
 
-    function currentRefMessage() {
-      return ref.current.settings.memoryConsent ? '问题留在本机。记忆库没有连接，所以没有上传' : '未启用记忆。问题只留在本机，可以复制后自己交给 Agent'
-    }
   }, [ui, state])
 
   return <StoreContext.Provider value={{ ...api, state, ui }}>{children}</StoreContext.Provider>
@@ -663,6 +702,7 @@ type StoreApi = {
   toast: (message: string) => void
   setZone: (zone: Zone) => void
   setRoute: (route: Ui['route']) => void
+  previewFile: (file: File) => Promise<void>
   openRead: (id: string) => void
   openBinding: (binding: string) => void
   openLetter: () => void

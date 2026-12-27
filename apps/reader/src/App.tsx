@@ -14,9 +14,9 @@ export function App() {
 
 function Shell() {
   const store = useStore()
-  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 600px) and (orientation: portrait), (max-aspect-ratio: 7/10), (max-width: 560px)').matches)
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 760px)')
+    const media = window.matchMedia('(max-width: 600px) and (orientation: portrait), (max-aspect-ratio: 7/10), (max-width: 560px)')
     const apply = () => setPhone(media.matches)
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
@@ -29,11 +29,7 @@ function Shell() {
       const tag = (event.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (event.key === 'Escape') {
-        if (store.ui.dragging) {
-          store.undoLayout()
-          store.setDragging(false)
-          return
-        }
+        if (store.ui.dragging || store.ui.route === 'read') return
         if (store.ui.letter) store.closeLetter()
         else if (store.ui.search) store.openSearch(false)
         else if (store.ui.notebook) store.toggleNotebook(false)
@@ -41,7 +37,7 @@ function Shell() {
         else if (store.ui.arrange) store.cancelArrange()
         else if (store.ui.route !== 'study') store.setRoute('study')
       }
-      if (event.key.toLowerCase() === 'o' && store.ui.route === 'study') store.openLetter()
+      if (event.key.toLowerCase() === 'o' && store.ui.route === 'study' && !store.ui.arrange && !store.ui.search && !store.ui.notebook && !store.ui.chooser) store.openLetter()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

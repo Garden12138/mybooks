@@ -59,7 +59,7 @@ export async function publish(store: LibraryStore, input: PublishInput, dryRun =
   if (input.targetId && input.targetId !== store.meta.boundTarget) {
     return denied('target-changed', '目标已变化，已拒绝写入')
   }
-  if (store.meta.visibility !== 'private' || store.meta.visibility === 'unknown' || !store.meta.writable) {
+  if (store.meta.visibility !== 'private' || !store.meta.writable) {
     return denied('visibility', '公开、未知或无写权限的目标不能写入私人内容')
   }
   let textCheck: Problem | null = null
